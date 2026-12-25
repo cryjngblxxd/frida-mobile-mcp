@@ -244,6 +244,7 @@ Config file `~/.config/frida-mobile-mcp/config.json` (merged over defaults, then
 | `FRIDA_MCP_REMOTE_TOKEN` | unset | Auth token of that frida-server (`frida-server --token`); same as `--remote-token` |
 | `FRIDA_MCP_REMOTE_CERT` | unset | Path to the PEM certificate of a TLS frida-server (`frida-server --certificate`); same as `--remote-cert` |
 | `FRIDA_MCP_HTTP_TOKEN` | unset | Bearer token for the HTTP transport; same as `--http-token` |
+| `FRIDA_MCP_ALLOWED_HOSTS` | unset | Comma-separated public hostnames the HTTP transport also accepts, for use behind a reverse proxy |
 | `FRIDA_MCP_SCHEMA_PROFILE` | `full` | `compact` shortens tool schemas for small context windows |
 | `FRIDA_MCP_TOOL_PROFILE` | `full` | `core` registers only the core tool set (smaller `tools/list`, e.g. next to REA); also `--tool-profile`. With `FRIDA_MCP_SCHEMA_PROFILE=compact` the catalog drops to 17% of full; see [docs/rea.md](docs/rea.md#4-context-budget) |
 | `FRIDA_MCP_TOOLS_EXCLUDE` | (none) | Comma-separated tool-name globs never registered, e.g. `adb_*,frida_server_*` when REA's ADB tools handle the device; also `--exclude-tools`. `get_status` reports the count as `hidden_tools` |

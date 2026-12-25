@@ -56,12 +56,23 @@ export function isLoopbackHost(host: string): boolean {
   return /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(normalized);
 }
 
-/** Host header values accepted for a given bind address and port. */
-export function allowedHostHeaders(bindHost: string, port: number): string[] {
+/**
+ * Host header values accepted for a given bind address and port. `extraHosts` is a
+ * comma-separated list of public hostnames, for servers reached through a reverse proxy.
+ */
+export function allowedHostHeaders(
+  bindHost: string,
+  port: number,
+  extraHosts: string | undefined = process.env.FRIDA_MCP_ALLOWED_HOSTS
+): string[] {
   const names = isLoopbackHost(bindHost)
     ? ['localhost', '127.0.0.1', '[::1]']
     : [bindHost.includes(':') ? `[${bindHost}]` : bindHost];
-  return names.flatMap((name) => [name, `${name}:${port}`]);
+  const extra = (extraHosts ?? '')
+    .split(',')
+    .map((name) => name.trim().toLowerCase())
+    .filter(Boolean);
+  return [...names.flatMap((name) => [name, `${name}:${port}`]), ...extra];
 }
 
 export function isAllowedHostHeader(hostHeader: string | undefined, allowed: readonly string[]): boolean {

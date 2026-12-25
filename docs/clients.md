@@ -303,9 +303,9 @@ curl -X DELETE http://127.0.0.1:3000/mcp \
 - There is no TLS. For access across a network, put the server behind a reverse proxy that terminates HTTPS, or tunnel over SSH.
 - The server has the same powers as any Frida session on the connected device. Treat the token like a credential.
 
-## Remote frida-server
+## Remote Frida endpoint (frida-server or Portal control)
 
-By default the server talks to USB devices through the local Frida daemon. To reach a frida-server listening on the network, add it as a remote device.
+By default the server talks to USB devices through the local Frida daemon. To reach a network frida-server or a Frida Portal control endpoint, add it as a remote device.
 
 At startup:
 
@@ -327,10 +327,13 @@ On the device, frida-server must be told to listen on the network interface inst
 adb shell "su -c '/data/local/tmp/frida-server -l 0.0.0.0:27042 &'"
 ```
 
-A frida-server reachable over the network is open to anyone who can connect to it. Start it with an auth token (`frida-server -l 0.0.0.0:27042 --token <t>`, or `frida_server_start` with `token`) and pass the same token as `FRIDA_MCP_REMOTE_TOKEN` / `--remote-token`, or as `token` to `select_device`. For a TLS-enabled server (`--certificate`), point `FRIDA_MCP_REMOTE_CERT` / `--remote-cert` (or `select_device` `certificate`) at its PEM file. The token is never echoed in tool results.
+For Portal control, use the control endpoint's host/port and token with the same variables. Frida Portal does not support spawning an app, so launch the Gadget-enabled app manually before attaching. Portal does not provide system parameters either; set `FRIDA_MCP_REMOTE_PLATFORM=ios` (or the target platform) so platform-specific scripts load the correct bridge.
 
 ```bash
-FRIDA_MCP_REMOTE=192.168.1.5:27042 FRIDA_MCP_REMOTE_TOKEN=<t> npx -y frida-mobile-mcp
+FRIDA_MCP_REMOTE=192.168.1.5:27042 \
+FRIDA_MCP_REMOTE_TOKEN=<t> \
+FRIDA_MCP_REMOTE_PLATFORM=ios \
+npx -y frida-mobile-mcp
 ```
 
 For a USB-tethered device you can forward the port instead of exposing it on Wi-Fi:
@@ -399,9 +402,10 @@ FRIDA_MCP_SCHEMA_PROFILE=compact             # short descriptions; core + compac
 | `FRITAP_AGENT_PATH` | Path to a friTap fritap_agent.js bundle for capture_tls (otherwise the installed friTap Python package or a pinned download is used) |
 | `FRIDA_MCP_COMPILER_PROJECT_DIR` | Cache directory for the frida.Compiler project used to compile ES module scripts |
 | `FRIDA_MCP_BRIDGES_DIR` | Directory with prebuilt Java/ObjC bridge bundles (defaults to dist/bridges inside the package) |
-| `FRIDA_MCP_REMOTE` | unset | `host[:port]` of a frida-server to add as a remote device at startup; port defaults to `27042`; same as `--remote` |
-| `FRIDA_MCP_REMOTE_TOKEN` | unset | Auth token the remote frida-server was started with (`--token`); same as `--remote-token` |
-| `FRIDA_MCP_REMOTE_CERT` | unset | Path to the PEM certificate of a TLS remote frida-server (`--certificate`); same as `--remote-cert` |
+| `FRIDA_MCP_REMOTE` | unset | `host[:port]` of a remote Frida endpoint added at startup; port defaults to `27042`; same as `--remote` |
+| `FRIDA_MCP_REMOTE_TOKEN` | unset | Auth token for a remote Frida endpoint (`frida-server --token` or Portal `--control-token`); same as `--remote-token` |
+| `FRIDA_MCP_REMOTE_CERT` | unset | Path or PEM contents of the remote Frida TLS certificate (`--remote-cert`) |
+| `FRIDA_MCP_REMOTE_PLATFORM` | unset | Explicit platform for a remote device whose `querySystemParameters` is unsupported (`android`, `ios`, `linux`, `macos`, `windows`) |
 | `FRIDA_MCP_HTTP_TOKEN` | unset | Bearer token for the HTTP transport; same as `--http-token`; required when `--host` is not loopback |
 | `FRIDA_MCP_SCHEMA_PROFILE` | `full` | `compact` shortens tool schemas and descriptions for clients with small context windows |
 | `FRIDA_MCP_TOOL_PROFILE` | `full` | `core` registers only the core tool set (smaller `tools/list`, e.g. next to REA); also `--tool-profile` |

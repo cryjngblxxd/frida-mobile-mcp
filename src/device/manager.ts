@@ -32,8 +32,8 @@ export class DeviceManager {
   }
 
   /**
-   * Register a remote frida-server (`host[:port]`), optionally with its auth token and TLS
-   * certificate (a PEM file path), then apply the same allowlist check as `resolve()`.
+   * Register a remote Frida endpoint (`host[:port]`), optionally with its auth token and TLS
+   * certificate (PEM file path or PEM text), then apply the same allowlist check as `resolve()`.
    */
   async addRemoteDevice(address: string, options: RemoteAuthOptions = {}): Promise<frida.Device> {
     const device = await this.fridaManager.addRemoteDevice(address, toRemoteDeviceOptions(withLoadedCertificate(options)));
@@ -111,6 +111,9 @@ export class DeviceManager {
       platform = platformFromSystemParameters(params);
     } catch {
       log('debug', 'Could not detect platform from system parameters');
+    }
+    if (platform === 'unknown' && device.type === 'remote' && this.config.remotePlatform) {
+      platform = this.config.remotePlatform;
     }
     if (platform !== 'unknown') {
       platformCache.set(device.id, platform);

@@ -17,7 +17,7 @@ frida-mobile-mcp setup --client cursor    # write the server into a client confi
 frida-mobile-mcp gadget --platform android --print   # generate a frida-gadget config.json + APK/IPA repackaging guidance
 ```
 
-The `gadget` command generates a [frida-gadget](https://frida.re/docs/gadget/) `config.json` (`--interaction listen` or `--interaction script`) and prints the APK/IPA repackaging steps. Embedding the gadget is the only way to instrument native detection that runs in `.init_array` / `JNI_OnLoad` **before** an attach-time script can load, and it removes the frida-server `:27042` port as a fingerprint — see `frida_help({ topic: "evasion" })`.
+The `gadget` command generates a [frida-gadget](https://frida.re/docs/gadget/) `config.json` (`--interaction listen`, `script`, or `connect`) and prints the APK/IPA repackaging steps. iOS configs default to `code_signing: "required"` for jailed-device compatibility; this disables Frida Interceptor. Portal connect requires an explicit cluster address, token, and public TLS trust certificate. A pinned Frida Portal Docker service source is in [`portal/`](portal/README.md); it is separate from this MCP service. Embedding Gadget is needed for apps that cannot be instrumented by attaching to a jailbroken device.
 
 Claude Code:
 
@@ -54,7 +54,7 @@ Per-client instructions, HTTP mode and remote frida-server setup are in [docs/cl
   adb shell "su -c '/data/local/tmp/frida-server &'"
   ```
 
-- iOS: a jailbroken device with the matching Frida package from the Frida Cydia/Sileo repository. Non-jailbroken devices need the app repackaged with the Frida Gadget; the server then attaches to the gadget-enabled process like any other.
+- iOS: a jailbroken device with the matching Frida package from the Frida Cydia/Sileo repository. On a non-jailbroken device, the target app must be repackaged with Gadget and re-signed with a certificate/profile that permits installing it on that device. Gadget's `code_signing: "required"` mode supports jailed-device use but disables Frida Interceptor. For Portal-based remote control, the embedded app's Gadget must use the `connect` interaction; Portal cannot spawn the app.
 - Optional: `pip install friTap` for `capture_tls` (otherwise the pinned agent is downloaded on first use), and network access for `npx -y @mobilenext/mobile-mcp@latest` on first `mobile_action`.
 
 ## What is new for Frida 17
@@ -240,9 +240,10 @@ Config file `~/.config/frida-mobile-mcp/config.json` (merged over defaults, then
 | `FRIDA_MCP_ALLOW_NATIVE_INJECTION` | unset | `1`/`true` enables `inject_library` (native .so/.dylib injection); a capability separate from custom scripts |
 | `FRIDA_MCP_ALLOW_ADB_SHELL` | unset | `1`/`true` enables `adb_shell` (arbitrary device shell commands) |
 | `FRIDA_MCP_DEBUG` | unset | `1` enables debug logging on stderr; same as `--debug` |
-| `FRIDA_MCP_REMOTE` | unset | `host[:port]` of a frida-server added as a remote device at startup (port 27042); same as `--remote` |
-| `FRIDA_MCP_REMOTE_TOKEN` | unset | Auth token of that frida-server (`frida-server --token`); same as `--remote-token` |
-| `FRIDA_MCP_REMOTE_CERT` | unset | Path to the PEM certificate of a TLS frida-server (`frida-server --certificate`); same as `--remote-cert` |
+| `FRIDA_MCP_REMOTE` | unset | `host[:port]` of a remote Frida endpoint added at startup (port defaults to `27042`); same as `--remote` |
+| `FRIDA_MCP_REMOTE_TOKEN` | unset | Auth token for the remote Frida endpoint (`frida-server --token` or Portal `--control-token`); same as `--remote-token` |
+| `FRIDA_MCP_REMOTE_CERT` | unset | Path or PEM contents of the remote Frida TLS certificate (`--remote-cert`) |
+| `FRIDA_MCP_REMOTE_PLATFORM` | unset | Explicit platform for a remote device whose `querySystemParameters` is unsupported (`android`, `ios`, `linux`, `macos`, `windows`) |
 | `FRIDA_MCP_HTTP_TOKEN` | unset | Bearer token for the HTTP transport; same as `--http-token` |
 | `FRIDA_MCP_ALLOWED_HOSTS` | unset | Comma-separated public hostnames the HTTP transport also accepts, for use behind a reverse proxy |
 | `FRIDA_MCP_SCHEMA_PROFILE` | `full` | `compact` shortens tool schemas for small context windows |

@@ -119,9 +119,16 @@
         },
         {
           "name": "FRIDA_MCP_REMOTE_CERT",
-          "description": "Path to the PEM certificate of a TLS remote frida-server in FRIDA_MCP_REMOTE (frida-server --certificate).",
+          "description": "PEM certificate text or path for the TLS certificate used by the remote Frida endpoint in FRIDA_MCP_REMOTE.",
           "isRequired": false,
           "isSecret": false
+        },
+        {
+          "name": "FRIDA_MCP_REMOTE_PLATFORM",
+          "description": "Platform override for the configured remote Frida device when querySystemParameters is unsupported (android, ios, linux, macos, windows).",
+          "isRequired": false,
+          "isSecret": false,
+          "choices": ["android", "ios", "linux", "macos", "windows"]
         },
         {
           "name": "FRIDA_MCP_SCHEMA_PROFILE",

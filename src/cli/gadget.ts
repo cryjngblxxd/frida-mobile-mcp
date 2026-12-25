@@ -15,7 +15,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-export const GADGET_INTERACTIONS = ['listen', 'script'] as const;
+export const GADGET_INTERACTIONS = ['listen', 'script', 'connect'] as const;
 export type GadgetInteraction = (typeof GADGET_INTERACTIONS)[number];
 
 export const GADGET_PLATFORMS = ['android', 'ios'] as const;
@@ -34,6 +34,12 @@ export interface GadgetOptions {
   onLoad?: 'resume' | 'wait';
   /** script: on-device path to the agent script the gadget runs (required for 'script'). */
   scriptPath?: string;
+  /** connect: Portal cluster authentication token. */
+  token?: string;
+  /** connect: public trust certificate PEM for a TLS-enabled Portal cluster. */
+  certificate?: string;
+  /** iOS jailed-device code-signing mode. Use 'required' outside a debugger. */
+  codeSigning?: 'optional' | 'required';
   /** script: reload the script when the file changes (default 'reload'). */
   onChange?: 'ignore' | 'reload';
   /** optional GumJS runtime override. */
@@ -66,7 +72,7 @@ const RUNTIMES = ['qjs', 'v8'] as const;
  * Android keeps it inside `lib/<abi>/` where the packaging tools expect a `.so`.
  */
 export function defaultConfigName(platform: GadgetPlatform): string {
-  return platform === 'android' ? 'libgadget.config.so' : 'Frida.config';
+  return platform === 'android' ? 'libgadget.config.so' : 'FridaGadget.config';
 }
 
 // ---------------------------------------------------------------------------
@@ -76,11 +82,14 @@ export function defaultConfigName(platform: GadgetPlatform): string {
 export function buildGadgetConfig(opts: GadgetOptions): JsonObject {
   const config: JsonObject = { interaction: interactionBlock(opts) };
   if (opts.runtime) config.runtime = opts.runtime;
+  if (opts.platform === 'ios') config.code_signing = opts.codeSigning ?? 'required';
   return config;
 }
 
 function interactionBlock(opts: GadgetOptions): JsonObject {
-  return opts.interaction === 'script' ? scriptInteraction(opts) : listenInteraction(opts);
+  if (opts.interaction === 'script') return scriptInteraction(opts);
+  if (opts.interaction === 'connect') return connectInteraction(opts);
+  return listenInteraction(opts);
 }
 
 function listenInteraction(opts: GadgetOptions): JsonObject {
@@ -90,6 +99,25 @@ function listenInteraction(opts: GadgetOptions): JsonObject {
     port: opts.port ?? DEFAULT_PORT,
     on_port_conflict: opts.onPortConflict ?? 'fail',
     on_load: opts.onLoad ?? 'wait',
+  };
+}
+
+function connectInteraction(opts: GadgetOptions): JsonObject {
+  if (!opts.address || opts.address.trim() === '') {
+    throw new Error("interaction 'connect' requires a Portal cluster host (--address)");
+  }
+  if (!opts.token || opts.token.trim() === '') {
+    throw new Error("interaction 'connect' requires a Portal cluster token (--token)");
+  }
+  if (!opts.certificate || opts.certificate.trim() === '') {
+    throw new Error("interaction 'connect' requires a public TLS trust certificate (--certificate-file)");
+  }
+  return {
+    type: 'connect',
+    address: opts.address,
+    port: opts.port ?? 27052,
+    token: opts.token,
+    certificate: opts.certificate,
   };
 }
 
@@ -144,21 +172,18 @@ function iosGuidance(opts: GadgetOptions, configName: string): string {
   return [
     '# iOS: embed frida-gadget into the app bundle',
     '',
-    '1. Download FridaGadget.dylib for iOS from',
+    `The generated config sets code_signing=${opts.codeSigning ?? 'required'}. On a jailed device this allows Gadget to run without a debugger, but disables Frida Interceptor.`,
+    '',
+    '1. Download Frida Gadget for iOS from',
     '   https://github.com/frida/frida/releases (file: frida-gadget-<version>-ios-universal.dylib.xz)',
-    '   and decompress it.',
-    '2. Copy it (and this config) into the .app bundle:',
+    '   and decompress it as FridaGadget.dylib.',
+    '2. Copy it and this config into the .app bundle:',
     '     cp FridaGadget.dylib Payload/Target.app/Frameworks/',
     `     cp ${configName} Payload/Target.app/Frameworks/${configName}`,
-    '3. Add a load command to the main binary so the dylib loads at launch:',
-    '     install_name_tool / optool install -c load -p "@executable_path/Frameworks/FridaGadget.dylib" \\',
-    '       Payload/Target.app/Target',
-    '   (or add it as an embedded framework in the Xcode project for a re-signed build).',
-    '4. Re-sign and repackage:',
-    '     codesign -f -s "<signing identity>" Payload/Target.app/Frameworks/FridaGadget.dylib',
-    '     codesign -f -s "<signing identity>" Payload/Target.app',
-    '     zip -qr Target_gadget.ipa Payload',
-    '5. Install with your usual sideloading flow (ios-deploy, AltStore, Sideloadly, ...).',
+    '3. Add a load command to the main executable so the dylib loads at launch, or use an IPA',
+    '   signer that can inject an embedded dylib and re-sign the app. Preserve required',
+    '   entitlements and use a provisioning profile valid for this iPhone.',
+    '4. Install the resulting IPA with your sideloading flow.',
     '',
     interactionNote(opts),
   ].join('\n');
@@ -170,6 +195,14 @@ function interactionNote(opts: GadgetOptions): string {
       `Interaction 'script': the gadget runs ${opts.scriptPath} entirely on-device with NO`,
       'listening port — nothing to connect to, and no :27042 to fingerprint. Push the agent',
       'script to that path before launch.',
+    ].join('\n');
+  }
+  if (opts.interaction === 'connect') {
+    return [
+      `Interaction 'connect': Gadget connects to the Portal cluster at ${opts.address}:${opts.port ?? 27052}.`,
+      'The config embeds the cluster token and public trust certificate. Do not share the IPA',
+      'unless you intend to share that access. Launch the re-signed app on the iPhone; Portal',
+      'cannot spawn it, and the MCP service can attach only after Gadget has connected.',
     ].join('\n');
   }
   const addr = opts.address ?? DEFAULT_ADDRESS;
@@ -211,6 +244,7 @@ function validateEnumOptions(opts: GadgetOptions): string | null {
     ['--on-load', opts.onLoad, ON_LOAD],
     ['--on-change', opts.onChange, ON_CHANGE],
     ['--runtime', opts.runtime, RUNTIMES],
+    ['--code-signing', opts.codeSigning, ['optional', 'required']],
   ];
   for (const [flag, value, allowed] of checks) {
     if (value !== undefined && !allowed.includes(value)) {

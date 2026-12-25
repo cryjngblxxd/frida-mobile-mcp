@@ -1,7 +1,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
-import type { EvidenceStoreConfig, FridaMcpConfig } from './types.js';
+import type { EvidenceStoreConfig, FridaMcpConfig, RemotePlatform } from './types.js';
 
 /** Tool schema verbosity: `compact` trims descriptions for small context windows. */
 export type SchemaProfile = 'full' | 'compact';
@@ -33,9 +33,10 @@ export interface RuntimeConfig extends FridaMcpConfig {
   remoteDevice?: string;
   /** Auth token of the remote frida-server (`frida-server --token`, `FRIDA_MCP_REMOTE_TOKEN`). */
   remoteToken?: string;
-  /** Path to the remote frida-server's TLS certificate (PEM) (`FRIDA_MCP_REMOTE_CERT`). */
+  /** PEM contents or path to the remote Frida TLS certificate (`FRIDA_MCP_REMOTE_CERT`). */
   remoteCertificate?: string;
-  /** Bearer token required by the HTTP transport (`FRIDA_MCP_HTTP_TOKEN`). */
+  /** Platform to use for the configured remote device when Frida cannot report system parameters. */
+  remotePlatform?: RemotePlatform;
   httpToken?: string;
 }
 
@@ -181,6 +182,16 @@ export function parseBooleanFlag(value: string | undefined): boolean | undefined
   return undefined;
 }
 
+const REMOTE_PLATFORMS: readonly RemotePlatform[] = ['android', 'ios', 'linux', 'macos', 'windows'];
+
+export function parseRemotePlatform(value: string | undefined, fallback?: RemotePlatform): RemotePlatform | undefined {
+  if (!value) return fallback;
+  const normalized = value.trim().toLowerCase();
+  if ((REMOTE_PLATFORMS as readonly string[]).includes(normalized)) return normalized as RemotePlatform;
+  console.error(`[frida-mobile-mcp] Warning: FRIDA_MCP_REMOTE_PLATFORM="${value}" is not one of ${REMOTE_PLATFORMS.join('|')}, ignoring`);
+  return fallback;
+}
+
 function nonEmpty(value: string | undefined): string | undefined {
   const trimmed = value?.trim();
   return trimmed ? trimmed : undefined;
@@ -207,6 +218,7 @@ function applyEnvOverrides(config: RuntimeConfig): RuntimeConfig {
   config.remoteDevice = nonEmpty(env.FRIDA_MCP_REMOTE) ?? config.remoteDevice;
   config.remoteToken = nonEmpty(env.FRIDA_MCP_REMOTE_TOKEN) ?? config.remoteToken;
   config.remoteCertificate = nonEmpty(env.FRIDA_MCP_REMOTE_CERT) ?? config.remoteCertificate;
+  config.remotePlatform = parseRemotePlatform(env.FRIDA_MCP_REMOTE_PLATFORM, config.remotePlatform);
   config.httpToken = nonEmpty(env.FRIDA_MCP_HTTP_TOKEN) ?? config.httpToken;
   config.snapshots = parseBooleanFlag(env.FRIDA_MCP_SNAPSHOTS) ?? config.snapshots;
   config.evidence = applyEvidenceEnvOverrides(config.evidence ?? {}, env);

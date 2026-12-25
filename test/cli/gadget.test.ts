@@ -17,6 +17,13 @@ function scriptOpts(overrides: Partial<GadgetOptions> = {}): GadgetOptions {
   return { interaction: 'script', platform: 'android', scriptPath: '/data/local/tmp/agent.js', ...overrides };
 }
 
+function connectOpts(overrides: Partial<GadgetOptions> = {}): GadgetOptions {
+  return {
+    interaction: 'connect', platform: 'ios', address: 'portal.example.invalid', token: 'unit-test-token',
+    certificate: '-----BEGIN CERTIFICATE-----\npublic-test-certificate\n-----END CERTIFICATE-----', ...overrides,
+  };
+}
+
 function fakeIo(): GadgetIo & { lines: string[]; written: Record<string, string> } {
   const lines: string[] = [];
   const written: Record<string, string> = {};
@@ -56,9 +63,26 @@ describe('buildGadgetConfig', () => {
     expect(buildGadgetConfig(listenOpts({ runtime: 'v8' })).runtime).toBe('v8');
   });
 
-  it('rejects a script interaction with no path', () => {
+  it('requires a path for script interactions', () => {
     expect(() => buildGadgetConfig({ interaction: 'script', platform: 'android' })).toThrow(/requires a script path/);
     expect(() => buildGadgetConfig(scriptOpts({ scriptPath: '  ' }))).toThrow(/requires a script path/);
+  });
+
+  it('builds a TLS-authenticated Portal connect interaction and defaults jailed iOS signing to required', () => {
+    const opts = connectOpts({ address: 'portal.example', port: 31415 });
+    expect(buildGadgetConfig(opts)).toEqual({
+      interaction: {
+        type: 'connect', address: 'portal.example', port: 31415,
+        token: 'unit-test-token', certificate: opts.certificate,
+      },
+      code_signing: 'required',
+    });
+  });
+
+  it('requires an explicit Portal host, token and public certificate for connect mode', () => {
+    expect(() => buildGadgetConfig(connectOpts({ address: undefined }))).toThrow(/Portal cluster host/);
+    expect(() => buildGadgetConfig(connectOpts({ token: undefined }))).toThrow(/Portal cluster token/);
+    expect(() => buildGadgetConfig(connectOpts({ certificate: undefined }))).toThrow(/public TLS trust certificate/);
   });
 });
 
@@ -73,7 +97,7 @@ describe('renderGadgetConfig', () => {
 describe('defaultConfigName', () => {
   it('ships as a .so inside lib/<abi> on Android and .config on iOS', () => {
     expect(defaultConfigName('android')).toBe('libgadget.config.so');
-    expect(defaultConfigName('ios')).toBe('Frida.config');
+    expect(defaultConfigName('ios')).toBe('FridaGadget.config');
   });
 });
 
@@ -85,10 +109,19 @@ describe('gadgetGuidance', () => {
     expect(text).toContain('lib/arm64-v8a/');
   });
 
-  it('gives codesign/Frameworks steps for iOS', () => {
-    const text = gadgetGuidance(listenOpts({ platform: 'ios' }), 'Frida.config');
+  it('explains jailed-device signing constraints and iOS bundle placement', () => {
+    const text = gadgetGuidance(listenOpts({ platform: 'ios' }), 'FridaGadget.config');
     expect(text).toContain('Frameworks/');
-    expect(text).toContain('codesign -f');
+    expect(text).toContain('provisioning profile valid for this iPhone');
+  });
+
+  it('gives jailed iOS guidance and Portal connect details', () => {
+    const text = gadgetGuidance(connectOpts({ address: 'portal.test', port: 31999 }), 'FridaGadget.config');
+    expect(text).toContain('code_signing=required');
+    expect(text).toContain('Portal cluster at portal.test:31999');
+    expect(text).toContain('cannot spawn it');
+    expect(text).toContain('Frida Interceptor');
+    expect(text).toContain('FridaGadget.config');
   });
 
   it('tells the listen user the FRIDA_MCP_REMOTE address and adb forward', () => {
@@ -138,6 +171,14 @@ describe('runGadget', () => {
     expect(io.lines.join('\n')).toMatch(/requires a script path/);
   });
 
+  it('returns 1 for missing connect credentials rather than writing an unusable config', () => {
+    const io = fakeIo();
+    const code = runGadget(connectOpts({ token: undefined }), io);
+    expect(code).toBe(1);
+    expect(Object.keys(io.written)).toHaveLength(0);
+    expect(io.lines.join('\n')).toMatch(/requires a Portal cluster token/);
+  });
+
   it('returns 2 for an unknown interaction or platform', () => {
     expect(runGadget({ interaction: 'bogus' as never, platform: 'android' }, fakeIo())).toBe(2);
     expect(runGadget({ interaction: 'listen', platform: 'bogus' as never }, fakeIo())).toBe(2);
@@ -155,5 +196,6 @@ describe('runGadget', () => {
     expect(runGadget(listenOpts({ onPortConflict: 'nope' as never }), fakeIo())).toBe(2);
     expect(runGadget(scriptOpts({ onChange: 'nope' as never }), fakeIo())).toBe(2);
     expect(runGadget(listenOpts({ runtime: 'jsc' as never }), fakeIo())).toBe(2);
+    expect(runGadget(connectOpts({ codeSigning: 'always' as never }), fakeIo())).toBe(2);
   });
 });

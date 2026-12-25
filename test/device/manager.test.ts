@@ -94,6 +94,16 @@ describe('DeviceManager.addRemoteDevice', () => {
     expect(fake.addRemoteDevice).toHaveBeenCalledWith('h:1', { token: 'tok', certificate: PEM });
   });
 
+  it('uses FRIDA_MCP_REMOTE_PLATFORM when a remote device cannot report system parameters', async () => {
+    const remote = makeDevice({
+      id: 'socket@portal-test:27042',
+      type: 'remote',
+      querySystemParameters: vi.fn().mockRejectedValue(new Error('Not supported')),
+    });
+    const manager = new DeviceManager({} as any, { ...TEST_CONFIG, remotePlatform: 'ios' });
+    await expect(manager.detectPlatform(remote as any)).resolves.toBe('ios');
+  });
+
   it('applies the allowlist to the added device', async () => {
     const fake = { addRemoteDevice: vi.fn().mockResolvedValue(makeDevice({ id: 'socket@h:1' })) } as any;
     const manager = new DeviceManager(fake, { ...TEST_CONFIG, allowedDevices: ['dev1'] });

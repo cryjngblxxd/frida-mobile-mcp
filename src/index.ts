@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import * as fs from 'node:fs';
 import { Command } from 'commander';
 import frida from 'frida';
 import { createServer } from './server.js';
@@ -59,6 +60,9 @@ interface GadgetCliOptions {
   onPortConflict: string;
   onLoad: string;
   script?: string;
+  tokenFile?: string;
+  certificateFile?: string;
+  codeSigning?: string;
   onChange: string;
   runtime?: string;
   out?: string;
@@ -116,11 +120,14 @@ program
   .description('Generate a frida-gadget config.json and print APK/IPA repackaging guidance')
   .option('--interaction <type>', `Gadget interaction: ${GADGET_INTERACTIONS.join(', ')}`, 'listen')
   .option('--platform <os>', `Target platform for the guidance: ${GADGET_PLATFORMS.join(', ')}`, 'android')
-  .option('--address <addr>', 'listen: bind address', '127.0.0.1')
-  .option('--port <number>', 'listen: TCP port', '27042')
+  .option('--address <addr>', 'listen: bind address; connect: Portal cluster hostname')
+  .option('--port <number>', 'listen port (default 27042); connect Portal cluster port (default 27052)')
   .option('--on-port-conflict <mode>', 'listen: fail or pick-next', 'fail')
   .option('--on-load <mode>', 'listen: resume or wait', 'wait')
   .option('--script <path>', 'script: on-device path to the agent script the gadget runs')
+  .option('--token-file <path>', 'connect: read the Portal cluster authentication token from a local file')
+  .option('--certificate-file <path>', 'connect: public TLS trust certificate PEM file for Gadget.config')
+  .option('--code-signing <mode>', 'iOS: optional or required (defaults to required for jailed-device use)')
   .option('--on-change <mode>', 'script: ignore or reload', 'reload')
   .option('--runtime <engine>', 'GumJS runtime override: qjs or v8')
   .option('--out <path>', 'Write the config to this path instead of the platform default')
@@ -155,6 +162,9 @@ function gadget(opts: GadgetCliOptions): number {
     onPortConflict: opts.onPortConflict as 'fail' | 'pick-next',
     onLoad: opts.onLoad as 'resume' | 'wait',
     scriptPath: opts.script,
+    token: opts.tokenFile ? fs.readFileSync(opts.tokenFile, 'utf8').trimEnd() : undefined,
+    certificate: opts.certificateFile ? fs.readFileSync(opts.certificateFile, 'utf8') : undefined,
+    codeSigning: opts.codeSigning as 'optional' | 'required' | undefined,
     onChange: opts.onChange as 'ignore' | 'reload',
     runtime: opts.runtime as 'qjs' | 'v8' | undefined,
     out: opts.out,

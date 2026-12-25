@@ -112,6 +112,9 @@ describe('loadConfig', () => {
       expect(config.remoteDevice).toBe('192.168.1.20:27042');
       expect(config.remoteToken).toBe('s3cret');
       expect(config.remoteCertificate).toBe('/etc/frida/server.pem');
+      setEnv('FRIDA_MCP_REMOTE_PLATFORM', 'ios');
+      const platformConfig = await freshLoadConfig();
+      expect(platformConfig.remotePlatform).toBe('ios');
     });
 
     it('blank FRIDA_MCP_REMOTE_TOKEN / _CERT keep the CLI override', async () => {
